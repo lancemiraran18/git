@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignLens — Hand Sign Interpreter and Tutor</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<style>
+:root{--bg:#070914;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.1);--tx:#e8ecff;--mut:#8b93b8;--a:#5eead4;--b:#8b5cf6;--c:#f472b6}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;overflow-x:hidden}
+body:not(.learn) .L{display:none!important}
+body.learn .I{display:none!important}
+.orb{position:fixed;width:520px;height:520px;border-radius:50%;filter:blur(110px);opacity:.35;z-index:-1;animation:fl 18s ease-in-out infinite alternate}
+.o1{background:var(--b);top:-160px;left:-120px}.o2{background:var(--a);bottom:-200px;right:-120px;animation-delay:-9s}
+@keyframes fl{to{transform:translate(80px,60px) scale(1.15)}}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:20px 28px;max-width:1400px;margin:auto}
+@media(max-width:700px){header{flex-wrap:wrap;padding:16px 14px}}
+.logo{display:flex;gap:12px;align-items:center;font-weight:800;font-size:20px}
+.logo i{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--a),var(--b));display:grid;place-items:center;font-style:normal;font-size:20px;box-shadow:0 0 24px rgba(139,92,246,.5)}
+.nav{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
+.nav button{border:0;background:none;color:var(--mut);padding:8px 18px;border-radius:99px;font:600 13px Inter,sans-serif;cursor:pointer;transition:.2s}
+.nav button.act{color:#06101a;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 4px 18px rgba(139,92,246,.4)}
+.pill{padding:7px 14px;border:1px solid var(--line);border-radius:99px;font-size:12px;color:var(--mut);background:var(--card);display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:#64748b}.live .dot{background:#34d399;box-shadow:0 0 10px #34d399}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:20px;padding:0 28px 32px;max-width:1400px;margin:auto}
+@media(max-width:960px){main{grid-template-columns:1fr;padding:0 14px 24px}}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;backdrop-filter:blur(18px);padding:18px}
+h3{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:12px;font-weight:600}
+.stage{position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#0b0e1f;border:1px solid var(--line)}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.stage:before,.stage:after{content:"";position:absolute;width:34px;height:34px;z-index:3;border:2px solid var(--a);opacity:.8;pointer-events:none}
+.stage:before{top:14px;left:14px;border-right:0;border-bottom:0;border-radius:10px 0 0 0}
+.stage:after{bottom:14px;right:14px;border-left:0;border-top:0;border-radius:0 0 10px 0}
+.scan{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--a),transparent);z-index:2;animation:sc 3s linear infinite;opacity:.5}
+.found .scan{display:none}@keyframes sc{from{top:0}to{top:100%}}
+.chip{position:absolute;left:16px;bottom:16px;z-index:3;padding:8px 14px;border-radius:99px;background:rgba(7,9,20,.6);backdrop-filter:blur(10px);border:1px solid var(--line);font-size:12px;color:var(--a)}
+.tgt{position:absolute;top:18px;right:18px;z-index:3;padding:8px 18px;border-radius:16px;background:rgba(7,9,20,.6);backdrop-filter:blur(10px);border:1px solid rgba(139,92,246,.6);text-align:center;box-shadow:0 0 24px rgba(139,92,246,.3);display:block}
+.tgt small{display:block;font-size:9px;letter-spacing:.16em;color:var(--mut);font-weight:600}
+.tgt b{display:block;font-size:34px;line-height:1.15;font-weight:800;background:linear-gradient(135deg,var(--a),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.start{position:absolute;inset:0;z-index:5;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,rgba(94,234,212,.14),transparent 60%),#0b0e1f}
+.start h1{font-size:clamp(24px,4vw,40px);font-weight:800;margin-bottom:10px;background:linear-gradient(135deg,var(--a),var(--b),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.start p,.start small{color:var(--mut);display:block;margin:0 auto 18px;max-width:420px;font-size:14px;line-height:1.5}
+.btn{cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--tx);padding:10px 16px;border-radius:12px;font:600 13px Inter,sans-serif;transition:.2s}
+.btn:hover{background:rgba(255,255,255,.14);transform:translateY(-1px)}
+.btn.dn{border-color:#34d399;color:#34d399}
+.pri{background:linear-gradient(135deg,var(--a),var(--b));border:0;color:#06101a;padding:14px 28px;font-size:15px;box-shadow:0 8px 30px rgba(139,92,246,.4)}
+.pri:hover{background:linear-gradient(135deg,var(--a),var(--b))}
+.out{min-height:84px;font:500 26px/1.35 ui-monospace,Menlo,Consolas,monospace;word-break:break-word;padding:6px 2px}
+.out:after{content:"▍";color:var(--a);animation:bl 1s steps(1) infinite}@keyframes bl{50%{opacity:0}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.glyph{font-size:92px;font-weight:800;line-height:1;min-height:110px;display:grid;place-items:center;background:linear-gradient(135deg,var(--a),var(--b) 60%,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.glyph.emo{background:none;color:inherit}
+.res{text-align:center}.gname{color:var(--mut);font-size:14px;min-height:20px;margin:6px 0 14px}
+.bar{height:6px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--b));transition:width .15s}
+.lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tab{cursor:pointer;border:1px solid var(--line);background:none;color:var(--mut);padding:8px 13px;border-radius:99px;font:600 12px Inter,sans-serif;transition:.2s}
+.tab.act{color:var(--tx);background:linear-gradient(135deg,rgba(94,234,212,.18),rgba(139,92,246,.28));border-color:rgba(139,92,246,.6)}
+.grid{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;max-height:300px;overflow:auto;padding:4px}
+.tile{position:relative;cursor:pointer;border:1px solid var(--line);border-radius:14px;padding:10px 6px;text-align:center;transition:.2s}
+.tile b{display:block;font-size:22px}.tile small{display:block;font-size:10px;color:var(--mut);line-height:1.25;margin-top:4px}
+.tile.hit{border-color:var(--a);background:rgba(94,234,212,.12);box-shadow:0 0 22px rgba(94,234,212,.3);transform:scale(1.06)}
+.tile.sel{border-color:var(--b);background:rgba(139,92,246,.2)}
+.tile.done:after{content:"✓";position:absolute;top:3px;right:7px;font-size:11px;color:#34d399;font-weight:800}
+.x{position:absolute;top:2px;right:7px;cursor:pointer;color:var(--mut)}.mut{color:var(--mut);font-size:13px;line-height:1.5}
+input[type=text]{flex:1;min-width:140px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--tx);padding:10px 12px;border-radius:12px;font:500 13px Inter,sans-serif;outline:0}
+input[type=text]:focus{border-color:var(--b)}
+#rec.rd{background:linear-gradient(135deg,#f43f5e,var(--c));border:0;color:#fff;box-shadow:0 0 24px rgba(244,63,94,.6)}
+label.sw{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut);margin-left:auto;cursor:pointer}
+
+/* ---- Learn mode ---- */
+.lhead{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);letter-spacing:.1em;text-transform:uppercase;margin-bottom:14px;font-weight:600}
+.lbody{display:grid;grid-template-columns:210px 1fr;gap:22px;align-items:center}
+@media(max-width:620px){.lbody{grid-template-columns:1fr}}
+.lvis{background:radial-gradient(circle at 50% 40%,rgba(139,92,246,.2),transparent 70%),rgba(255,255,255,.03);border:1px solid var(--line);border-radius:18px;padding:12px;display:grid;place-items:center;min-height:210px}
+.lvis svg{width:100%;max-width:180px;height:auto;filter:drop-shadow(0 0 10px rgba(94,234,212,.25))}
+.leg{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:10px;color:var(--mut);margin-top:6px}
+.leg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.big{font-weight:800;line-height:1;background:linear-gradient(135deg,var(--a),var(--b) 60%,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.big.emo{background:none;color:inherit}
+.hand .pl{fill:#1c2150;stroke:rgba(255,255,255,.18);stroke-width:1.5}
+.hand .fx{stroke:#5eead4;stroke-width:17;stroke-linecap:round}
+.hand .fb{fill:none;stroke:#a78bfa;stroke-width:17;stroke-linecap:round;stroke-linejoin:round}
+.hand .fc{stroke:#4c3fa8;stroke-width:17;stroke-linecap:round}
+.hand .ft{fill:none;stroke:#f472b6;stroke-width:18;stroke-linecap:round}
+.hand .ftc{fill:none;stroke:#f472b6;stroke-width:16;stroke-linecap:round;opacity:.85}
+.hand .gl{fill:#fff;opacity:.9}
+.ltxt h2{font-size:26px;font-weight:800;margin:8px 0}
+.ltxt p{font-size:14px;line-height:1.65;color:#c9d0f5}
+.ltxt p.tip{margin-top:10px;font-size:13px;color:var(--mut)}
+.badge{display:inline-block;font-size:11px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--a);margin-right:6px}
+.badge.ok{color:#34d399;border-color:#34d399}
+.prac{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.03);transition:.3s}
+.prac.ok{border-color:#34d399;box-shadow:0 0 28px rgba(52,211,153,.25);background:rgba(52,211,153,.08)}
+.pc{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.pbox{text-align:center;min-width:76px}
+.pbox small{display:block;font-size:10px;color:var(--mut);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+.pg{font-size:40px;font-weight:800;line-height:1.1;min-height:48px;display:grid;place-items:center}
+.arr{font-size:22px;color:var(--mut)}
+.pst{flex:1;min-width:170px;font-size:13px;color:#c9d0f5;line-height:1.5}
+.tips{list-style:none;padding:0;display:flex;flex-direction:column;gap:9px;font-size:13px;color:#c9d0f5;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="orb o1"></div><div class="orb o2"></div>
+<header>
+  <div class="logo"><i>🤟</i>SignLens</div>
+  <nav class="nav"><button class="act" data-v="interpret">📷 Interpret</button><button data-v="learn">🎓 Learn</button></nav>
+  <div class="pill" id="pill"><span class="dot"></span><span id="stt">Camera off</span></div>
+</header>
+<main>
+  <div class="col">
+    <div class="stage" id="stage">
+      <video id="v" playsinline muted></video><canvas id="cv"></canvas><div class="scan"></div>
+      <div class="tgt L" id="tgt"></div>
+      <div class="chip" id="chip">Waiting for camera</div>
+      <div class="start" id="start"><div>
+        <h1>Read hand signs, live.</h1>
+        <p>Interpret letters, numbers and gestures, or learn them with guided lessons. Teach it any sign language of your own. No account, no sign-up.</p>
+        <button class="btn pri" id="go">Start camera</button>
+        <small style="margin:14px auto 0">🔒 Everything runs in your browser. Your video is never uploaded.</small>
+        <small id="msg" style="color:#fda4af"></small>
+      </div></div>
+    </div>
+
+    <!-- Interpret -->
+    <div class="card I">
+      <h3>Transcript</h3>
+      <div class="out" id="out"></div>
+      <div class="row">
+        <button class="btn" id="sp">Space</button><button class="btn" id="bk">⌫ Delete</button>
+        <button class="btn" id="cl">Clear</button><button class="btn" id="cp">Copy</button><button class="btn" id="speak">🔊 Speak</button>
+        <label class="sw"><input type="checkbox" id="auto" checked> Auto-add when held</label>
+      </div>
+    </div>
+
+    <!-- Learn -->
+    <div class="card L" id="lesson"></div>
+  </div>
+
+  <div class="col">
+    <!-- Interpret -->
+    <div class="card res I">
+      <h3>Detected</h3>
+      <div class="glyph" id="glyph">—</div>
+      <div class="gname" id="gname">Show a sign to the camera</div>
+      <div class="lbl"><span>Stability</span></div><div class="bar"><i id="conf"></i></div>
+      <div class="lbl"><span>Hold to add</span></div><div class="bar"><i id="hold"></i></div>
+    </div>
+    <div class="card I">
+      <h3>Sign library</h3>
+      <div class="tabs" id="tabs"></div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="card I">
+      <h3>Teach it a sign</h3>
+      <p class="mut">Name a sign, make it, then hold the button while you move your hand slightly. Your signs take priority over built-in ones — handy for other sign languages, or to fix a letter it misreads.</p>
+      <div class="row"><input type="text" id="lab" placeholder="Name, e.g. Salamat or B (BSL)"><button class="btn" id="rec">● Hold to record</button></div>
+    </div>
+
+    <!-- Learn -->
+    <div class="card L">
+      <h3>Learning path</h3>
+      <div class="row" style="margin:0 0 12px;justify-content:space-between"><span class="mut" id="ptotal"></span><button class="btn" id="rst" style="padding:6px 12px">Reset progress</button></div>
+      <div class="tabs" id="ctabs"></div>
+      <p class="mut" id="cintro" style="margin-bottom:6px"></p>
+      <div class="lbl"><span id="ccount"></span></div><div class="bar"><i id="cbar"></i></div>
+      <div class="grid" id="steps" style="margin-top:12px"></div>
+    </div>
+    <div class="card L">
+      <h3>Practice tips</h3>
+      <ul class="tips">
+        <li>🖐️ Face your palm toward the camera, about an arm’s length away.</li>
+        <li>💡 Use bright, even light and a plain background.</li>
+        <li>⏱️ Hold each sign steady for about a second to be recognised.</li>
+        <li>🪞 Movement signs can’t be checked by the camera. Watch the video, practise in a mirror, then mark them learned.</li>
+        <li>⌨️ Use the ← → arrow keys to move between signs.</li>
+        <li class="mut">These lessons teach the basics. Deaf teachers and Deaf community groups are the best source for real fluency.</li>
+      </ul>
+    </div>
+  </div>
+</main>
+<script>
+const $=i=>document.getElementById(i),v=$('v'),cv=$('cv'),ctx=cv.getContext('2d');
+const HOLD=900,CDN='https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
+const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const isAscii=s=>/^[\x00-\x7f]*$/.test(s);
+const HINT={A:'Fist, thumb along side',B:'Flat hand up, thumb across',C:'Curved “C” shape',D:'Index up, rest touch thumb',E:'Fingers curled, thumb under',F:'Thumb+index circle',G:'Index & thumb sideways',H:'Two fingers sideways',I:'Pinky up',K:'V, thumb between',L:'Index up, thumb out',M:'Thumb under 3 fingers',N:'Thumb under 2 fingers',O:'Tips meet thumb',P:'K pointing down',Q:'G pointing down',R:'Crossed fingers',S:'Fist, thumb over',T:'Thumb between fingers',U:'Two fingers together',V:'Peace sign',W:'Three fingers up',X:'Index hooked',Y:'Thumb & pinky out'};
+const PACKS={
+ letters:{n:'ASL Letters',items:[...'ABCDEFGHIKLMNOPQRSTUVWXY'].map(k=>[k,k,HINT[k],k]),fn:letter},
+ numbers:{n:'Numbers 0–9',items:[['0','Tips meet thumb'],['1','Index up'],['2','Index + middle'],['3','Thumb, index, middle'],['4','Four fingers'],['5','Open hand'],['6','Thumb meets pinky'],['7','Thumb meets ring'],['8','Thumb meets middle'],['9','Thumb meets index']].map(([k,h])=>[k,k,h,k]),fn:number},
+ gestures:{n:'Gestures',items:[['up','👍','Thumbs up','Yes '],['down','👎','Thumbs down','No '],['peace','✌️','Peace','Peace '],['hello','🖐️','Open palm','Hello '],['fist','✊','Fist','Strong '],['ok','👌','OK','OK '],['point','☝️','Point','Look '],['ily','🤟','I love you','I love you '],['call','🤙','Call me','Call me '],['rock','🤘','Rock on','Rock on ']],fn:gesture},
+ mine:{n:'My Signs',items:[],fn:null}
+};
+let mode='letters',custom=[],hands,text='',rec=false,frames=0,shown='#',held=null,since=0,locked=false,liveOn=false;
+let view='interpret',cour=0,stepI=0,prog={},pHold=0,pDone=false,advT=0,autoAdv=true;
+const hist=[];
+try{custom=JSON.parse(localStorage.getItem('signlens')||'[]')}catch{}
+try{prog=JSON.parse(localStorage.getItem('signlens-progress')||'{}')}catch{}
+const save=()=>{try{localStorage.setItem('signlens',JSON.stringify(custom))}catch{}};
+const saveP=()=>{try{localStorage.setItem('signlens-progress',JSON.stringify(prog))}catch{}};
+const items=()=>mode==='mine'?[...new Set(custom.map(c=>c.l))].map(l=>['c:'+l,l,custom.filter(c=>c.l===l).length+' samples',l+' ']):PACKS[mode].items;
+
+/* ---------- Geometry ---------- */
+function analyze(lm){
+  const W=v.videoWidth,H=v.videoHeight,p=lm.map(q=>({x:q.x*W,y:q.y*H,z:q.z*W}));
+  const d=(a,b)=>Math.hypot(p[a].x-p[b].x,p[a].y-p[b].y,p[a].z-p[b].z),s=d(0,9)||1;
+  const ang=(a,b,c)=>{const u=[p[a].x-p[b].x,p[a].y-p[b].y,p[a].z-p[b].z],w=[p[c].x-p[b].x,p[c].y-p[b].y,p[c].z-p[b].z];
+    return Math.acos(Math.max(-1,Math.min(1,(u[0]*w[0]+u[1]*w[1]+u[2]*w[2])/((Math.hypot(...u)*Math.hypot(...w))||1))))*57.3};
+  const e=[5,9,13,17].map(m=>{const a=ang(m,m+1,m+3);return a>150?2:a<105?0:1});
+  const ul=Math.hypot(p[9].x-p[0].x,p[9].y-p[0].y)||1,U=[(p[9].x-p[0].x)/ul,(p[9].y-p[0].y)/ul];
+  const vl=Math.hypot(p[17].x-p[5].x,p[17].y-p[5].y)||1,V=[(p[17].x-p[5].x)/vl,(p[17].y-p[5].y)/vl];
+  const along=(a,b,w)=>((p[a].x-p[b].x)*w[0]+(p[a].y-p[b].y)*w[1])/s;
+  const vec=[];for(let i=0;i<21;i++){vec.push(+along(i,0,U).toFixed(3),+(((p[i].x-p[0].x)*-U[1]+(p[i].y-p[0].y)*U[0])/s).toFixed(3))}
+  return {e,vec,d:(a,b)=>d(a,b)/s,tOut:d(4,5)/s,ta:along(4,0,U),tb:along(4,5,V),
+    tt:[8,12,16,20].map(t=>d(4,t)/s),side:Math.abs(U[0])>.6,down:U[1]>.5,
+    cross:along(8,12,V)*along(5,9,V)<0,thUp:(p[5].y-p[4].y)/s};
+}
+const mk=f=>s=>[...s].every((c,j)=>c=='x'||f.e[j]==+c);
+
+/* ---------- Built-in classifiers ---------- */
+function letter(f){
+  const {tt}=f,E=mk(f),out=f.tOut>.8,bent=f.e.filter(x=>x==1).length;
+  if(bent>=3) return tt[0]<.32&&tt[1]<.45?'O':'C';
+  if(E('x222')&&tt[0]<.45) return 'F';
+  if(E('2222')) return out?null:'B';
+  if(E('222x')) return 'W';
+  if(E('2200')){
+    if(f.cross) return 'R';
+    if(f.d(4,10)<.45&&f.d(8,12)>.28) return f.down?'P':'K';
+    if(f.side) return 'H';
+    return f.d(8,12)>.4?'V':'U';
+  }
+  if(E('2000')) return f.down&&f.side?'Q':f.side?'G':out?'L':'D';
+  if(E('1000')) return 'X';
+  if(E('0002')) return out?'Y':'I';
+  if(E('0000')){
+    if(f.tb<.12) return 'A';
+    if(f.ta<.45) return f.tb>.55?'M':f.tb>.35?'N':'E';
+    return f.tb<.4?'T':'S';
+  }
+  return null;
+}
+function number(f){
+  const {tt}=f,E=mk(f),out=f.tOut>.8,bent=f.e.filter(x=>x==1).length;
+  if(bent>=3&&tt[0]<.32) return '0';
+  if(E('222x')&&tt[3]<.5) return '6';
+  if(E('22x2')&&tt[2]<.5) return '7';
+  if(E('2x22')&&tt[1]<.5) return '8';
+  if(E('x222')&&tt[0]<.5) return '9';
+  if(E('2000')) return '1';
+  if(E('2200')) return out?'3':'2';
+  if(E('2222')) return out?'5':'4';
+  return null;
+}
+function gesture(f){
+  const {tt}=f,E=mk(f),out=f.tOut>.8;
+  if(E('0000')) return out&&f.thUp>.45?'up':out&&f.thUp<-.45?'down':'fist';
+  if(E('x222')&&tt[0]<.45) return 'ok';
+  if(E('2222')) return 'hello';
+  if(E('2200')&&f.d(8,12)>.3) return 'peace';
+  if(E('2002')) return out?'ily':'rock';
+  if(E('0002')&&out) return 'call';
+  if(E('2000')) return 'point';
+  return null;
+}
+const FN={letter,number,gesture};
+function knn(vec){let best=1e9,l=null;
+  for(const c of custom){let s=0;for(let i=0;i<42;i++){const d=c.v[i]-vec[i];s+=d*d}s=Math.sqrt(s);if(s<best){best=s;l=c.l}}
+  return {l,dist:best}}
+
+/* ---------- Tutorial content ---------- */
+// Hand = [thumb, index, middle, ring, pinky]. Fingers: 2 straight, 1 bent, 0 folded.
+// Thumb: 0 across palm, 2 out to side, 3 up along side, 5 between index & middle.
+// Options: sp spread fingers, t touch thumb to finger (1 index … 4 pinky), r rotation, x crossed fingers, m movement sign.
+const AL=[
+['A',[3,0,0,0,0],{},'Make a fist and rest your thumb against the side of your index finger, pointing up.','The thumb sits beside the fist, not tucked inside it.'],
+['B',[0,2,2,2,2],{},'Hold your four fingers straight up and pressed together. Fold your thumb across your palm.','Palm faces the camera and the fingers touch.'],
+['C',[2,1,1,1,1],{},'Curve your hand into the shape of a letter C, with your thumb and fingers forming the opening.','Picture holding a can and leave a clear gap.'],
+['D',[1,2,1,1,1],{t:2},'Point your index finger up. Curl your other fingers so their tips touch your thumb, forming a small circle.','Together they look like a lowercase “d”.'],
+['E',[0,1,1,1,1],{},'Bend your fingers down at the knuckles so the tips rest on your thumb, which tucks underneath.','Keep the fingers curled tight, like a small claw.'],
+['F',[1,1,2,2,2],{t:1},'Touch your thumb tip to your index fingertip to make a circle. Keep the other three fingers straight up.','Spread the three fingers slightly so the circle is clear.'],
+['G',[2,2,0,0,0],{r:90},'Point your index finger and thumb sideways, parallel to each other. Keep the other fingers closed.','Turn your hand so the fingers point sideways, not at the camera.'],
+['H',[0,2,2,0,0],{r:90},'Extend your index and middle fingers together, pointing sideways. Tuck your thumb in.','Think of G, but with two fingers.'],
+['I',[0,0,0,0,2],{},'Make a fist and raise your pinky finger.','The thumb crosses in front of the other fingers.'],
+['J',[0,0,0,0,2],{m:1},'Start with the I handshape, then draw a J in the air with your pinky: down, then curving toward you.','J needs movement, so SignLens can’t detect it. Practise, then mark it learned.'],
+['K',[5,2,2,0,0],{sp:1},'Raise your index and middle fingers in a V. Place your thumb between them, touching the middle finger.','It looks like a V with the thumb poking up into the gap.'],
+['L',[2,2,0,0,0],{},'Extend your index finger up and your thumb out to the side to make an L.','Keep the other three fingers folded down.'],
+['M',[0,0,0,0,0],{},'Tuck your thumb under your first three fingers (index, middle and ring), which fold over it.','M has three bumps over the thumb; N has two.'],
+['N',[0,0,0,0,0],{},'Tuck your thumb under your first two fingers (index and middle), which fold over it.','N has two bumps over the thumb; M has three.'],
+['O',[1,1,1,1,1],{t:2},'Curve all your fingers so the tips meet your thumb, forming the letter O.','Leave a rounded gap you could see through.'],
+['P',[5,2,2,0,0],{sp:1,r:180},'Make the K handshape, then tip it so the fingers point downward.','Think “K pointing down”.'],
+['Q',[2,2,0,0,0],{r:180},'Make the G handshape, then point your index finger and thumb downward.','Think “G pointing down”.'],
+['R',[0,2,2,0,0],{x:1},'Cross your middle finger over your index finger, both pointing up. Keep the others closed.','Like crossing your fingers for luck.'],
+['S',[0,0,0,0,0],{},'Make a fist with your thumb wrapped across the front of your fingers.','In A the thumb is at the side; in S it covers the fingers.'],
+['T',[0,0,0,0,0],{},'Make a fist and tuck your thumb between your index and middle fingers.','You should see the thumb tip poking out between the two.'],
+['U',[0,2,2,0,0],{},'Raise your index and middle fingers straight up and pressed together. Fold the others down.','Keep the two fingers touching. Apart, they make a V.'],
+['V',[0,2,2,0,0],{sp:1},'Raise your index and middle fingers and spread them into a V, the peace sign.','Keep the other fingers folded.'],
+['W',[1,2,2,2,1],{sp:1,t:4},'Raise your index, middle and ring fingers, spread apart. Touch your thumb to your pinky.','Three fingers up make the three strokes of a W.'],
+['X',[0,1,0,0,0],{},'Make a fist and bend your index finger into a hook.','Keep the hook tight.'],
+['Y',[2,0,0,0,2],{},'Extend your thumb and pinky and fold the other three fingers.','The “hang loose” shape.'],
+['Z',[0,2,0,0,0],{m:1},'Point your index finger and trace a Z in the air.','Z needs movement, so SignLens can’t detect it. Practise, then mark it learned.']
+];
+const NU=[
+['0',[1,1,1,1,1],{t:2},'Curve all your fingers so the tips meet your thumb, making an O.','Same shape as the letter O.'],
+['1',[0,2,0,0,0],{},'Point your index finger straight up and fold the others down.','Keep the finger vertical.'],
+['2',[0,2,2,0,0],{sp:1},'Raise your index and middle fingers, spread slightly.','Same shape as the letter V.'],
+['3',[2,2,2,0,0],{sp:1},'Extend your thumb, index and middle fingers. Fold your ring finger and pinky.','In ASL, 3 uses the thumb, not the ring finger.'],
+['4',[0,2,2,2,2],{sp:1},'Raise your four fingers, spread apart, and fold your thumb across your palm.','Thumb tucked in is what separates 4 from 5.'],
+['5',[2,2,2,2,2],{sp:1},'Open your hand wide with all five fingers spread.','Palm faces the camera.'],
+['6',[1,2,2,2,1],{t:4},'Touch your thumb to your pinky and keep the other three fingers up.','It looks like the letter W.'],
+['7',[1,2,2,1,2],{t:3},'Touch your thumb to your ring finger and keep the other three fingers up.','Only the ring finger bends.'],
+['8',[1,2,1,2,2],{t:2},'Touch your thumb to your middle finger and keep the other three fingers up.','Only the middle finger bends.'],
+['9',[1,1,2,2,2],{t:1},'Touch your thumb to your index finger and keep the other three fingers up.','Same shape as the letter F.']
+];
+const GE=[
+['up','👍',[3,0,0,0,0],{},'Thumbs up','Make a fist and point your thumb straight up.','Keep your fist toward the camera so the thumb sits clearly above your knuckles.'],
+['down','👎',[3,0,0,0,0],{r:180},'Thumbs down','Make a fist and point your thumb straight down.','Turn the fist so the thumb points toward the floor.'],
+['peace','✌️',[0,2,2,0,0],{sp:1},'Peace','Raise your index and middle fingers in a V, palm toward the camera.','Spread the two fingers clearly apart. Together they read as the letter U.'],
+['hello','🖐️',[2,2,2,2,2],{sp:1},'Open palm','Open your hand wide with all five fingers spread, palm facing the camera.','Good for a wave or a “stop”. Keep the fingers straight.'],
+['fist','✊',[0,0,0,0,0],{},'Fist','Close all your fingers and your thumb into a tight fist.','Keep the thumb tucked across the fingers.'],
+['ok','👌',[1,1,2,2,2],{t:1},'OK','Touch your thumb tip to your index fingertip to form a circle. Keep the other three fingers up.','Same shape as the letter F.'],
+['point','☝️',[0,2,0,0,0],{},'Point','Point your index finger straight up and fold the others.','Keep the finger vertical.'],
+['ily','🤟',[2,2,0,0,2],{sp:1},'I love you','Extend your thumb, index finger and pinky. Fold your middle and ring fingers.','It combines the letters I, L and Y.'],
+['call','🤙',[2,0,0,0,2],{},'Call me','Extend your thumb and pinky and fold the other fingers, like a phone.','Same hand shape as the letter Y.'],
+['rock','🤘',[0,2,0,0,2],{},'Rock on','Raise your index finger and pinky, fold the middle and ring fingers, and keep your thumb across them.','Keep the thumb tucked. If it sticks out, it becomes “I love you”.']
+];
+const WD=[
+['hello','👋','Hello','Hold a flat hand near your forehead, like a salute, then move it outward and slightly away.','Smile and make eye contact. Facial expression is part of the grammar.'],
+['thanks','😊','Thank you','Touch the fingertips of a flat hand to your chin, then move the hand forward and slightly down toward the person.','Keep the hand flat and the movement smooth.'],
+['please','🙏','Please','Place a flat hand on your chest and rub it in a circle.','Add a polite facial expression.'],
+['sorry','😔','Sorry','Make a fist (the A handshape), place it on your chest and rub it in a circle.','Same circular motion as “please”, but with a fist.'],
+['yes','✅','Yes','Make a fist and nod it up and down at the wrist, like a head nodding.','Nod your head a little as you sign.'],
+['no','❌','No','Tap your index and middle fingers against your thumb twice, like a beak closing.','Shake your head slightly as you sign.'],
+['help','🆘','Help','Rest your fist, thumb up, on your open flat palm, then lift both hands upward together.','The lower hand supports the upper hand.'],
+['eat','🍽️','Eat / Food','Bunch your fingertips together with your thumb and tap them to your mouth, twice.','The same sign is used for “food”.'],
+['drink','🥤','Drink','Shape your hand as if holding a cup (a C) and tip it toward your mouth.','Mime the action. This sign is very natural.'],
+['more','➕','More','Pinch the fingertips of both hands together into flat O shapes and tap them together twice.','Tap in front of your chest with relaxed elbows.'],
+['water','💧','Water','Make a W with your index, middle and ring fingers, then tap your index finger against your chin twice.','W for water.'],
+['friend','🤝','Friend','Hook your index fingers together, then flip and hook again with the other hand on top.','The two hooked fingers show two people linked.'],
+['good','😀','Good','Touch a flat hand to your chin, then move it down to rest on your other palm.','Smile. It’s a positive sign.'],
+['bad','☹️','Bad','Touch a flat hand to your chin, then flip it palm-down as you move it away.','Pair it with a frown.'],
+['stop','🛑','Stop','Chop the edge of one flat hand down into the open palm of the other.','Make the movement short and firm.'],
+['understand','💡','Understand','Hold a fist near your forehead and flick your index finger upward.','Like a light bulb switching on.'],
+['name','🏷️','Name','Make an H with both hands (index and middle fingers extended). Tap the fingers of one hand across the other, twice.','Fingerspell the person’s name afterwards.'],
+['mother','👩','Mother','Spread your fingers and tap your thumb against your chin.','Thumb to chin for mother.'],
+['father','👨','Father','Spread your fingers and tap your thumb against your forehead.','Thumb to forehead for father.']
+];
+const LG=[
+['ASL','American Sign Language','Used mainly in the USA and English-speaking Canada. It has its own grammar and is not English on the hands. It uses a one-handed alphabet, and everything in SignLens’s built-in packs is ASL.','Facial expressions and eyebrow movement carry grammar, so keep your face expressive.','learn American Sign Language beginners'],
+['FSL','Filipino Sign Language','The national sign language of the Filipino Deaf community, recognised by law in 2018. Its fingerspelling is closely related to ASL’s, so the Alphabet course gives you a head start. Its vocabulary and grammar are its own.','Learn from Deaf teachers and local Deaf community resources whenever you can.','Filipino Sign Language FSL basics'],
+['BSL','British Sign Language','Used across the UK and completely different from ASL. Its fingerspelling uses both hands, so the one-hand letters in this app won’t match.','SignLens tracks one hand, so two-handed letters can’t be read. Use video lessons and practise with a friend or mirror.','British Sign Language alphabet and basics'],
+['LSF','French Sign Language','Used in France. It influenced the early development of ASL, which is why some signs look alike, but they are separate languages.','Don’t assume an ASL sign means the same thing in LSF.','French Sign Language LSF basics'],
+['AUS','Auslan (Australian Sign Language)','Used in Australia. It belongs to the same family as BSL and also uses a two-handed fingerspelling alphabet.','Look for Auslan-specific videos, since signs differ from ASL.','Auslan basics for beginners'],
+['IS','International Sign','A simplified way for signers of different languages to communicate at international events and conferences.','Great to explore after you know one sign language well.','International Sign basics']
+];
+const COURSES=[
+ {id:'alpha',n:'ASL Alphabet',e:'🔤',intro:'Fingerspelling is the foundation of ASL. 24 letters can be checked with the camera. J and Z use movement.',
+  steps:AL.map(([k,h,o,how,tip])=>({id:'al:'+k,g:k,name:'Letter '+k,hand:h,o,how,tip,det:o.m?null:['letter',k],q:`how to sign the letter ${k} in ASL`}))},
+ {id:'num',n:'Numbers',e:'🔢',intro:'Numbers 0–9 in ASL, all checked by the camera.',
+  steps:NU.map(([k,h,o,how,tip])=>({id:'nu:'+k,g:k,name:'Number '+k,hand:h,o,how,tip,det:['number',k],q:`how to sign number ${k} in ASL`}))},
+ {id:'ges',n:'Gestures',e:'👍',intro:'Ten common hand shapes. A quick way to get used to camera practice.',
+  steps:GE.map(([k,g,h,o,name,how,tip])=>({id:'ge:'+k,g,name,hand:h,o,how,tip,det:['gesture',k],q:`how to sign ${name} in ASL`}))},
+ {id:'word',n:'Everyday Words',e:'💬',intro:'Common ASL words and phrases. These use movement, so learn them from the video and mark them as you go.',
+  steps:WD.map(([k,g,name,how,tip])=>({id:'wd:'+k,g,name,how,tip,det:null,q:`how to sign ${name} in ASL`}))},
+ {id:'lang',n:'Sign Languages',e:'🌍',intro:'Sign languages are not universal. Each country has its own. Explore a few and teach SignLens the ones you learn.',
+  steps:LG.map(([g,name,how,tip,q])=>({id:'lg:'+g,g,name,how,tip,det:null,lang:true,q}))}
+];
+const LEG='<div class="leg"><span><i style="background:#5eead4"></i>Straight</span><span><i style="background:#a78bfa"></i>Bent</span><span><i style="background:#4c3fa8"></i>Folded</span><span><i style="background:#f472b6"></i>Thumb</span></div>';
+
+function handSVG(h,o){
+  o=o||{};
+  const th=h[0],st=h.slice(1),fx=[71,90,109,127],ln=[80,90,80,64],B=124;
+  const ang=o.x?[10,-10,0,0]:o.sp?[-11,-3,5,13]:[0,0,0,0];
+  let up='',fold='',tip=[];
+  st.forEach((s,i)=>{
+    const cx=fx[i],tr=`transform="rotate(${ang[i]} ${cx} ${B})"`;
+    if(s===2) up+=`<line x1="${cx}" y1="${B}" x2="${cx}" y2="${B-ln[i]}" ${tr} class="fx"/>`;
+    else if(s===1){
+      up+=`<path d="M${cx} ${B} L${cx} ${B-ln[i]*.55} L${cx-11} ${B-ln[i]*.42} L${cx-11} ${B-ln[i]*.18}" ${tr} class="fb"/>`;
+      tip[i]=[cx-11,B-ln[i]*.18];
+    } else fold+=`<line x1="${cx}" y1="${B-10}" x2="${cx}" y2="${B+18}" class="fc"/>`;
+  });
+  let t;
+  if(o.t&&tip[o.t-1]){const p=tip[o.t-1];
+    t=`<path d="M64 180 Q${(64+p[0])/2-8} ${(180+p[1])/2+10} ${p[0]} ${p[1]}" class="ft"/><circle cx="${p[0]}" cy="${p[1]}" r="6" class="gl"/>`}
+  else if(th===2) t='<line x1="64" y1="180" x2="22" y2="142" class="ft"/>';
+  else if(th===3) t='<line x1="64" y1="178" x2="54" y2="104" class="ft"/>';
+  else if(th===5) t='<line x1="64" y1="180" x2="84" y2="130" class="ft"/>';
+  else t='<path d="M64 178 Q84 160 108 168" class="ftc"/>';
+  const rot=o.r||0,sc=rot?.85:.95;
+  return `<svg class="hand" viewBox="0 0 200 250" aria-hidden="true"><g transform="translate(108 128) rotate(${rot}) scale(${sc}) translate(-100 -128)"><rect x="72" y="190" width="56" height="50" rx="14" class="pl"/>${up}<rect x="60" y="112" width="80" height="94" rx="26" class="pl"/>${fold}${t}</g></svg>`;
+}
+
+/* ---------- Detection loop ---------- */
+function vote(k){hist.push(k||'');if(hist.length>8)hist.shift();const c={};let b='',n=0;
+  hist.forEach(x=>c[x]=(c[x]||0)+1);for(const x in c)if(c[x]>n){n=c[x];b=x}return [b||null,n/hist.length]}
+function draw(lm){
+  const W=cv.width,H=cv.height;ctx.lineCap='round';ctx.shadowColor='#5eead4';ctx.shadowBlur=14;
+  ctx.strokeStyle='rgba(94,234,212,.9)';ctx.lineWidth=W/300;
+  CONN.forEach(([a,b])=>{ctx.beginPath();ctx.moveTo(lm[a].x*W,lm[a].y*H);ctx.lineTo(lm[b].x*W,lm[b].y*H);ctx.stroke()});
+  ctx.shadowColor='#8b5cf6';
+  lm.forEach((q,i)=>{ctx.fillStyle=i&&i%4==0?'#f472b6':'#fff';ctx.beginPath();ctx.arc(q.x*W,q.y*H,i&&i%4==0?W/130:W/220,0,7);ctx.fill()});
+  ctx.shadowBlur=0;
+}
+function onResults(r){
+  if(cv.width!==v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight}
+  ctx.clearRect(0,0,cv.width,cv.height);frames++;
+  const lm=r.multiHandLandmarks&&r.multiHandLandmarks[0];
+  $('stage').classList.toggle('found',!!lm);
+  $('chip').textContent=lm?'Hand tracked':'Searching for a hand…';
+  if(!lm){hist.length=0;return view==='learn'?practiceNone():show(null,0)}
+  draw(lm);const f=analyze(lm);
+  if(view==='learn') return practiceFrame(f);
+  if(rec&&frames%2==0&&custom.filter(c=>c.l===rec).length<120){custom.push({l:rec,v:f.vec});$('chip').textContent='Recording “'+rec+'”…'}
+  let key=null;const k=knn(f.vec);
+  if(k.l!==null&&k.dist<.5) key='c:'+k.l; else if(PACKS[mode].fn) key=PACKS[mode].fn(f);
+  const [b,c]=vote(key);show(b,c);
+}
+function show(key,conf){
+  const it=key&&(items().find(i=>i[0]===key)||(key.startsWith('c:')?[key,key.slice(2),'Your custom sign',key.slice(2)+' ']:null));
+  if(key!==shown){
+    shown=key;const g=it?it[1]:'—',el=$('glyph');
+    el.textContent=g;el.className='glyph'+(isAscii(g)?'':' emo');el.style.fontSize=g.length>3?'40px':'';
+    $('gname').textContent=it?it[2]:'Show a sign to the camera';
+    document.querySelectorAll('#grid .tile').forEach(t=>t.classList.toggle('hit',t.dataset.k===key));
+  }
+  $('conf').style.width=(key?conf*100:0)+'%';
+  const now=performance.now();
+  if(key!==held){held=key;since=now;locked=false}
+  const pr=key&&!locked?Math.min(1,(now-since)/HOLD):0;
+  $('hold').style.width=pr*100+'%';
+  if(pr>=1&&$('auto').checked&&it){type(it[3]);locked=true}
+}
+
+/* ---------- Interpret UI ---------- */
+function type(s){text+=s;$('out').textContent=text}
+function grid(){
+  $('tabs').innerHTML=Object.entries(PACKS).map(([k,p])=>`<button class="tab${k===mode?' act':''}" data-m="${k}">${p.n}</button>`).join('');
+  $('grid').innerHTML=items().map(i=>`<div class="tile" data-k="${esc(i[0])}"><b>${esc(i[1])}</b><small>${esc(i[2])}</small>${mode==='mine'?`<span class="x" data-x="${esc(i[1])}">×</span>`:''}</div>`).join('')||'<p class="mut">No custom signs yet — record one below.</p>';
+  shown='#';
+}
+$('tabs').onclick=e=>{const m=e.target.dataset.m;if(m){mode=m;hist.length=0;grid()}};
+$('grid').onclick=e=>{const x=e.target.dataset.x;if(x!==undefined&&confirm('Delete “'+x+'”?')){custom=custom.filter(c=>c.l!==x);save();grid()}};
+$('sp').onclick=()=>type(' ');$('bk').onclick=()=>{text=text.slice(0,-1);type('')};
+$('cl').onclick=()=>{text='';type('')};
+$('cp').onclick=()=>{try{navigator.clipboard.writeText(text)}catch{}};
+$('speak').onclick=()=>{if(text.trim())speechSynthesis.speak(new SpeechSynthesisUtterance(text))};
+const R=$('rec');
+R.onpointerdown=e=>{const l=$('lab').value.trim();if(!l){$('lab').focus();return}rec=l;R.classList.add('rd');R.setPointerCapture(e.pointerId)};
+R.onpointerup=R.onpointercancel=()=>{if(rec){rec=false;R.classList.remove('rd');save();grid()}};
+
+/* ---------- Learn UI ---------- */
+const cur=()=>COURSES[cour].steps[stepI];
+function glyphFor(fn,key){if(fn==='gesture'){const g=PACKS.gestures.items.find(i=>i[0]===key);return g?g[1]:key}return key}
+function setView(x){
+  view=x;document.body.classList.toggle('learn',x==='learn');
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('act',b.dataset.v===x));
+  hist.length=0;held=null;clearTimeout(advT);
+  if(x==='learn'){renderCourses();renderLesson()}else grid();
+}
+document.querySelector('.nav').onclick=e=>{const x=e.target.dataset.v;if(x&&x!==view)setView(x)};
+
+function renderCourses(){
+  const c=COURSES[cour],done=c.steps.filter(s=>prog[s.id]).length;
+  const all=COURSES.flatMap(k=>k.steps),got=all.filter(s=>prog[s.id]).length;
+  $('ptotal').textContent='Overall: '+got+' of '+all.length+' signs learned';
+  $('ctabs').innerHTML=COURSES.map((k,i)=>`<button class="tab${i===cour?' act':''}" data-c="${i}">${k.e} ${esc(k.n)}</button>`).join('');
+  $('cintro').textContent=c.intro;
+  $('ccount').textContent=done+' / '+c.steps.length+' in this course';
+  $('cbar').style.width=(done/c.steps.length*100)+'%';
+  const g=$('steps');
+  g.innerHTML=c.steps.map((s,i)=>`<div class="tile${i===stepI?' sel':''}${prog[s.id]?' done':''}" data-i="${i}"><b>${esc(s.g)}</b><small>${esc(s.name)}</small></div>`).join('');
+  const t=g.querySelector('.sel');if(t)g.scrollTop=Math.max(0,t.offsetTop-g.clientHeight/2+t.clientHeight/2);
+}
+function renderLesson(){
+  clearTimeout(advT);pHold=0;pDone=false;hist.length=0;
+  const c=COURSES[cour],s=c.steps[stepI],done=!!prog[s.id];
+  const vis=s.hand?handSVG(s.hand,s.o)+LEG:`<div class="big${isAscii(s.g)?'':' emo'}" style="font-size:${s.lang?56:84}px">${esc(s.g)}</div>`;
+  const badge=s.det?'📷 Camera practice':s.lang?'🌍 Overview':'🎬 Movement sign — learn from the video';
+  let prac;
+  if(s.det){
+    prac=`<div class="pc"><div class="pbox"><small>Target</small><div class="pg">${esc(s.g)}</div></div><div class="arr">→</div><div class="pbox"><small>You’re showing</small><div class="pg" id="pdet">—</div></div><div class="pst"><div id="pmsg">${liveOn?'Show the sign to the camera':'Start the camera above to practise'}</div><div class="bar"><i id="pbar"></i></div></div></div>`;
+  }else{
+    prac=`<div class="pc"><div class="pst">${s.lang?'Read the overview, watch a video, then mark it explored.':'SignLens can’t check this one. Watch the video, practise in a mirror, then mark it learned.'}</div>${s.lang?'<button class="btn" id="goMine">➕ Teach SignLens this language</button>':''}<button class="btn${done?' dn':''}" id="mark">${done?'✓ '+(s.lang?'Explored':'Learned'):(s.lang?'Mark as explored':'Mark as learned')}</button></div>`;
+  }
+  $('lesson').innerHTML=`
+<div class="lhead"><span>${c.e} ${esc(c.n)}</span><span>${stepI+1} / ${c.steps.length}</span></div>
+<div class="lbody"><div class="lvis">${vis}</div>
+<div class="ltxt"><span class="badge">${badge}</span>${done?'<span class="badge ok">✓ Done</span>':''}<h2>${esc(s.name)}</h2><p>${s.how}</p><p class="tip">💡 ${s.tip}</p></div></div>
+<div class="prac" id="prac">${prac}</div>
+<div class="row"><button class="btn" id="prev">← Back</button><button class="btn" id="vid">▶ Watch a video</button><button class="btn" id="next">Next →</button><label class="sw"><input type="checkbox" id="auto2" ${autoAdv?'checked':''}> Auto-advance</label></div>`;
+  const tg=$('tgt');tg.style.display=s.det?'':'none';tg.innerHTML='<small>TARGET</small><b>'+esc(s.g)+'</b>';
+}
+function go(d){
+  let n=stepI+d;
+  if(n<0||n>=COURSES[cour].steps.length){
+    if(d>0&&cour<COURSES.length-1){cour++;n=0}
+    else if(d<0&&cour>0){cour--;n=COURSES[cour].steps.length-1}
+    else return;
+  }
+  stepI=n;renderCourses();renderLesson();
+}
+function finish(){
+  const s=cur();prog[s.id]=1;saveP();
+  const p=$('prac');if(p)p.classList.add('ok');
+  renderCourses();
+  if(autoAdv) advT=setTimeout(()=>go(1),1500);
+}
+function practiceNone(){
+  pHold=0;const d=$('pdet');if(!d||pDone)return;
+  d.textContent='—';$('pbar').style.width='0';$('pmsg').textContent='Show your hand to the camera';
+}
+function practiceFrame(f){
+  const s=cur();if(!s.det||!$('pdet'))return;
+  const [fn,key]=s.det,[b]=vote(FN[fn](f));
+  $('pdet').textContent=b?glyphFor(fn,b):'—';
+  if(pDone)return;
+  const hit=b===key,now=performance.now();
+  if(hit){if(!pHold)pHold=now}else pHold=0;
+  const pr=hit?Math.min(1,(now-pHold)/700):0;
+  $('pbar').style.width=pr*100+'%';
+  $('pmsg').textContent=hit?'Hold it…':b?'Not quite — check the instructions':'Show the sign to the camera';
+  if(pr>=1){pDone=true;$('pmsg').textContent='✓ Nice! Sign recognised';finish()}
+}
+$('ctabs').onclick=e=>{const b=e.target.closest('[data-c]');if(b){cour=+b.dataset.c;stepI=0;renderCourses();renderLesson()}};
+$('steps').onclick=e=>{const t=e.target.closest('.tile');if(t){stepI=+t.dataset.i;renderCourses();renderLesson()}};
+$('lesson').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const s=cur();
+  if(b.id==='prev')go(-1);
+  else if(b.id==='next')go(1);
+  else if(b.id==='vid')window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(s.q),'_blank','noopener');
+  else if(b.id==='goMine'){mode='mine';setView('interpret')}
+  else if(b.id==='mark'){
+    if(prog[s.id])delete prog[s.id];else prog[s.id]=1;
+    saveP();renderCourses();renderLesson();
+    if(prog[s.id]&&autoAdv)advT=setTimeout(()=>go(1),700);
+  }
+};
+$('lesson').onchange=e=>{if(e.target.id==='auto2')autoAdv=e.target.checked};
+$('rst').onclick=()=>{if(confirm('Reset all learning progress?')){prog={};saveP();renderCourses();renderLesson()}};
+addEventListener('keydown',e=>{
+  if(view!=='learn'||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);
+});
+
+/* ---------- Camera ---------- */
+$('go').onclick=async()=>{
+  const b=$('go');b.disabled=true;b.textContent='Loading AI model…';$('msg').textContent='';
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'},audio:false});
+    v.srcObject=stream;await v.play();
+    hands=new Hands({locateFile:f=>CDN+f});
+    hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.7,minTrackingConfidence:.6});
+    hands.onResults(onResults);await hands.initialize();
+    $('start').remove();liveOn=true;$('pill').classList.add('live');
+    const pm=$('pmsg');if(pm&&!pDone)pm.textContent='Show the sign to the camera';
+    loop();
+  }catch(err){
+    b.disabled=false;b.textContent='Try again';
+    $('msg').textContent='Couldn’t start: '+(err&&err.name==='NotAllowedError'?'camera permission was blocked.':(err&&err.message)||err);
+  }
+};
+let busy=false;
+async function loop(){
+  if(v.readyState>=2&&!busy){busy=true;try{await hands.send({image:v})}catch{}busy=false}
+  requestAnimationFrame(loop);
+}
+let lastF=0;setInterval(()=>{if(liveOn){$('stt').textContent='Live · '+(frames-lastF)+' fps';lastF=frames}},1000);
+grid();renderCourses();renderLesson();
+</script>
+</body>
+</html>
